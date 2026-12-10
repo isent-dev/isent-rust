@@ -6,7 +6,14 @@
   "packages": {
     ".": {
       "release-type": "rust",
-      "package-name": "isent"
+      "package-name": "isent",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "scripts/release/rust-smoke/Cargo.lock",
+          "jsonpath": "$.package[?(@.name=='isent')].version"
+        }
+      ]
     }
   }
 }
