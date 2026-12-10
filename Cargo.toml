@@ -1,0 +1,45 @@
+[package]
+name = "isent"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "The official Rust SDK for the isent email API."
+license = "MIT"
+repository = "https://github.com/isent-dev/isent-rust"
+homepage = "https://isent.dev"
+documentation = "https://docs.rs/isent"
+readme = "README.md"
+keywords = ["email", "isent", "api", "sdk", "webhooks"]
+categories = ["api-bindings", "email", "web-programming::http-client"]
+include = ["src/**/*.rs", "examples/**/*.rs", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[features]
+default = ["rustls"]
+rustls = ["reqwest/rustls"]
+blocking = ["tokio/rt"]
+
+[dependencies]
+base64 = "0.23"
+futures-core = "0.3"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
+hmac = "0.13"
+reqwest = { version = "0.13", default-features = false, features = ["http2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+subtle = "2.5"
+thiserror = "2"
+tokio = { version = "1", default-features = false, features = ["time"] }
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
+
+[[example]]
+name = "blocking"
+required-features = ["blocking"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
