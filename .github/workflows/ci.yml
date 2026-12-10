@@ -50,7 +50,20 @@ jobs:
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo test --locked --all-features
       - run: cargo test --locked --no-default-features --features blocking
-      - run: cargo check --manifest-path scripts/release/rust-smoke/Cargo.toml --locked
+      - name: Check locked rust-smoke consumer harness
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
+          rm -rf "$RUNNER_TEMP/ci-rust-smoke"
+          mkdir -p "$RUNNER_TEMP/ci-rust-smoke"
+          cp scripts/release/rust-smoke/Cargo.toml "$RUNNER_TEMP/ci-rust-smoke/Cargo.toml"
+          cp scripts/release/rust-smoke/Cargo.lock "$RUNNER_TEMP/ci-rust-smoke/Cargo.lock"
+          sed -i "s|path = \"../../../examples/smoke.rs\"|path = \"$GITHUB_WORKSPACE/examples/smoke.rs\"|" "$RUNNER_TEMP/ci-rust-smoke/Cargo.toml"
+          sed -i "s|path = \"../../..\"|path = \"$GITHUB_WORKSPACE\"|" "$RUNNER_TEMP/ci-rust-smoke/Cargo.toml"
+          awk -v ver="$version" 'BEGIN { in_isent=0 } $0 == "name = \"isent\"" { in_isent=1; print; next } in_isent && /^version = / { print "version = \"" ver "\""; in_isent=0; next } { print }' "$RUNNER_TEMP/ci-rust-smoke/Cargo.lock" > "$RUNNER_TEMP/ci-rust-smoke/Cargo.lock.tmp"
+          mv "$RUNNER_TEMP/ci-rust-smoke/Cargo.lock.tmp" "$RUNNER_TEMP/ci-rust-smoke/Cargo.lock"
+          cp "$RUNNER_TEMP/ci-rust-smoke/Cargo.lock" "$RUNNER_TEMP/ci-rust-smoke/Cargo.lock.expected"
+          cargo check --manifest-path "$RUNNER_TEMP/ci-rust-smoke/Cargo.toml" --locked
+          cmp -s "$RUNNER_TEMP/ci-rust-smoke/Cargo.lock.expected" "$RUNNER_TEMP/ci-rust-smoke/Cargo.lock"
       - name: Docs
         run: cargo doc --locked --no-deps --all-features
         env:
