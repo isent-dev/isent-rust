@@ -1,0 +1,5 @@
+target/
+scripts/release/rust-smoke/target/
+prism.log
+tests/contract/prism/node_modules/
+.DS_Store

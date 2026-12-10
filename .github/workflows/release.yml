@@ -1,0 +1,182 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Re-run build & publish for the checked-out vX.Y.Z tag (must be on main).
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release-rust
+  cancel-in-progress: false
+
+jobs:
+  check-ref:
+    name: Check release ref
+    if: ${{ github.repository == 'isent-dev/isent-rust' && (github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.check.outputs.mode }}
+      version: ${{ steps.check.outputs.version }}
+      release_sha: ${{ steps.check.outputs.release_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Authorize exact ref and target commit
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ] || [ "$INPUT_PUBLISH" != "true" ]; then
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::error title=Release refused::Release PR automation must run on exact refs/heads/main (got $REF)."
+              exit 1
+            fi
+            printf 'mode=release-please\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags origin "$SHA"
+          git show "$SHA:.release-please-manifest.json" > "$RUNNER_TEMP/tag-manifest.json"
+          node scripts/release/guard.mjs release-tag rust "$REF" "$SHA" --manifest "$RUNNER_TEMP/tag-manifest.json"
+          version="${REF#refs/tags/v}"
+          node scripts/release/guard.mjs version semver "$version"
+          printf 'mode=publish\nversion=%s\nrelease_sha=%s\n' "$version" "$SHA" >> "$GITHUB_OUTPUT"
+
+  release-please:
+    name: Release Please
+    needs: check-ref
+    if: needs.check-ref.outputs.mode == 'release-please' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      version: ${{ steps.rp.outputs.version }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+      sha: ${{ steps.rp.outputs.sha }}
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: rp
+        with:
+          target-branch: main
+          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    name: Pack and verify Rust crate
+    needs: [check-ref, release-please]
+    if: ${{ always() && !cancelled() && github.event.repository.visibility == 'public' && ((needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true') || (needs.check-ref.result == 'success' && needs.check-ref.outputs.mode == 'publish')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.sha || needs.check-ref.outputs.release_sha }}
+          persist-credentials: false
+      - name: Install pinned Rust 1.85.1
+        run: rustup toolchain install 1.85.1 --profile minimal --no-self-update
+      - name: Pack and verify the crate
+        run: |
+          version=$(jq -r '.["."]' "$GITHUB_WORKSPACE/.release-please-manifest.json")
+          node "$GITHUB_WORKSPACE/scripts/release/guard.mjs" version semver "$version"
+          cargo +1.85.1 package --locked
+          test -f "target/package/isent-$version.crate"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-release-crate
+          path: target/package/*.crate
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Rust -> crates.io
+    needs: [check-ref, release-please, build]
+    if: ${{ always() && !cancelled() && github.event.repository.visibility == 'public' && needs.build.result == 'success' && ((needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true') || (needs.check-ref.result == 'success' && needs.check-ref.outputs.mode == 'publish')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: release
+      url: https://crates.io/crates/isent
+    permissions:
+      contents: read
+      id-token: write
+    # Crate verification and compilation ran in build without OIDC or secrets; this job never runs rustc or build.rs.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.sha || needs.check-ref.outputs.release_sha }}
+          persist-credentials: false
+      - name: Install pinned Rust 1.85.1
+        run: rustup toolchain install 1.85.1 --profile minimal --no-self-update
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-release-crate
+          path: ${{ runner.temp }}/verified-crate
+      - name: Locate verified crate and confirm repacked digest matches
+        id: crate
+        run: |
+          version=$(jq -r '.["."]' "$GITHUB_WORKSPACE/.release-please-manifest.json")
+          node "$GITHUB_WORKSPACE/scripts/release/guard.mjs" version semver "$version"
+          verified="$RUNNER_TEMP/verified-crate/isent-$version.crate"
+          test -f "$verified"
+          cargo +1.85.1 package --locked --no-verify
+          repacked="target/package/isent-$version.crate"
+          sum_verified=$(sha256sum "$verified" | awk '{print $1}')
+          sum_repacked=$(sha256sum "$repacked" | awk '{print $1}')
+          if [ "$sum_verified" != "$sum_repacked" ]; then
+            echo "::error::Repacked crate digest ($sum_repacked) does not match verified build crate ($sum_verified)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "file=$verified" >> "$GITHUB_OUTPUT"
+      - name: Already on crates.io?
+        id: registry
+        env:
+          CRATE_VERSION: ${{ steps.crate.outputs.version }}
+          CRATE_FILE: ${{ steps.crate.outputs.file }}
+        run: |
+          head_sha=$(git rev-parse HEAD)
+          node "$GITHUB_WORKSPACE/scripts/release/registry.mjs" crates --version "$CRATE_VERSION" --crate "$CRATE_FILE" --sha "$head_sha"
+      - name: How to authenticate
+        id: token
+        if: steps.registry.outputs.published != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -n "$CARGO_REGISTRY_TOKEN" ]; then echo "set=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "set=false" >> "$GITHUB_OUTPUT"
+          status=$(curl -s -o /dev/null -w '%{http_code}' -A "isent-rust-release (https://github.com/isent-dev/isent-rust)" https://crates.io/api/v1/crates/isent)
+          if [ "$status" = 404 ]; then
+            echo "::error title=crates.io::The crate isent does not exist yet, and trusted publishing only works for a crate that exists. Set the CARGO_REGISTRY_TOKEN secret of the release environment for the first publish, then re-run."
+            exit 1
+          fi
+      - id: auth
+        if: steps.registry.outputs.published != 'true' && steps.token.outputs.set != 'true'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish
+        if: steps.registry.outputs.published != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo +1.85.1 publish --locked --no-verify
