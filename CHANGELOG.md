@@ -1,1 +1,16 @@
 # Changelog
+
+## [1.0.0](https://github.com/isent-dev/isent-rust/compare/v0.1.0...v1.0.0) (2026-12-11)
+
+
+### Features
+
+* first release of isent-rust ([bc6edbe](https://github.com/isent-dev/isent-rust/commit/bc6edbe006a60cf4a18317446b6ce4bd0dbb75f0))
+
+
+### Bug Fixes
+
+* **ci:** sync isent version in temp rust-smoke Cargo.lock for --locked check ([#4](https://github.com/isent-dev/isent-rust/issues/4)) ([d2fb890](https://github.com/isent-dev/isent-rust/commit/d2fb8901b70cf9569560a92a64b21462fa9b7546))
+* **release:** bump isent version in rust-smoke Cargo.lock ([#3](https://github.com/isent-dev/isent-rust/issues/3)) ([819da57](https://github.com/isent-dev/isent-rust/commit/819da57f6e6097489d299f56ebf9e74c1e09ae06))
+
+## Changelog
