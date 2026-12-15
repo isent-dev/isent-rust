@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/isent-dev/isent-rust/compare/v1.1.0...v1.2.0) (2026-12-15)
+
+
+### Features
+
+* support inline email attachments ([#10](https://github.com/isent-dev/isent-rust/issues/10)) ([ccf805c](https://github.com/isent-dev/isent-rust/commit/ccf805c8b69646f147af39484f56917d340e8855))
+
 ## [1.1.0](https://github.com/isent-dev/isent-rust/compare/v1.0.1...v1.1.0) (2026-12-15)
 
 
