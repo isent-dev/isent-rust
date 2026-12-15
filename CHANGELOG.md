@@ -6,7 +6,6 @@
 ### Bug Fixes
 
 * **events:** Expose partial automation acceptance ([4945a33](https://github.com/isent-dev/isent-rust/commit/4945a3350b79e506ab64829d2be2e7f51446893b))
-* **events:** Expose partial automation acceptance ([5d9018d](https://github.com/isent-dev/isent-rust/commit/5d9018d4a5d7799691147cdbd72d35e6ec6e2716))
 
 ## [1.0.0](https://github.com/isent-dev/isent-rust/compare/v0.1.0...v1.0.0) (2026-12-11)
 
