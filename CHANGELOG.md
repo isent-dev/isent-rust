@@ -5,7 +5,7 @@
 
 ### Features
 
-* support received email and sandbox simulations ([#8](https://github.com/isent-dev/isent-rust/issues/8)) ([102d119](https://github.com/isent-dev/isent-rust/commit/102d119de85c589f93ff5790ac18883656405383))
+* List or retrieve received mail and download attachments with a live full-access key. Simulate delivery, bounce, complaint or inbound events with a test-mode key without a domain restriction. No message is stored or delivered by the simulator. ([#8](https://github.com/isent-dev/isent-rust/issues/8)) ([102d119](https://github.com/isent-dev/isent-rust/commit/102d119de85c589f93ff5790ac18883656405383))
 
 ## [1.0.1](https://github.com/isent-dev/isent-rust/compare/v1.0.0...v1.0.1) (2026-12-15)
 
