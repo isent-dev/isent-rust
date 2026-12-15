@@ -137,6 +137,17 @@ async fn call(client: &Client, o: &RequestOptions, op: &str, path: &Value, query
         "emails.batch" => {
             wire(client.emails().with_options(o.clone()).batch(&input::<Vec<BatchEmailRequest>>(body)).await)
         }
+        "emails.simulate" => wire(client.emails().with_options(o.clone()).simulate(&input(body)).await),
+        "receivedEmails.list" => wire(client.received_emails().with_options(o.clone()).list(&input(&query)).await),
+        "receivedEmails.get" => wire(client.received_emails().with_options(o.clone()).get(&id("id")).await),
+        "receivedEmails.attachments.download" => wire(
+            client
+                .received_emails()
+                .with_options(o.clone())
+                .attachments()
+                .download(&id("id"), &id("attachment_id"))
+                .await,
+        ),
         "emails.list" => wire(client.emails().with_options(o.clone()).list(&input(&query)).await),
         "emails.get" => wire(client.emails().with_options(o.clone()).get(&id("id")).await),
         "emails.update" => wire(client.emails().with_options(o.clone()).update(&id("id"), &input(body)).await),
@@ -236,6 +247,7 @@ async fn paginate(client: &Client, recorder: &Recorder, op: &str, path: &Value, 
     }
     match op {
         "emails.list" => walk!(client.emails().iterate(input(query))),
+        "receivedEmails.list" => walk!(client.received_emails().iterate(input(query))),
         "contacts.list" => walk!(client.contacts().iterate(input(query))),
         "broadcasts.list" => walk!(client.broadcasts().iterate(input(query))),
         "suppressions.list" => walk!(client.suppressions().iterate(input(query))),

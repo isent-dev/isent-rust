@@ -488,3 +488,101 @@ pub struct EmailDetail {
 }
 
 identified!(Email, EmailDetail);
+
+string_enum! {
+    /// Events supported by the email sandbox.
+    SandboxEventType {
+        EmailDelivered = "email.delivered",
+        EmailBounced = "email.bounced",
+        EmailComplained = "email.complained",
+        EmailReceived = "email.received",
+    }
+}
+
+/// `emails().simulate()`. Provide `html` or `text` to render the preview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SimulateEmailRequest {
+    /// The event to simulate.
+    pub event: SandboxEventType,
+    /// The sender.
+    pub from: String,
+    /// One to 50 recipients.
+    #[serde(deserialize_with = "crate::de::one_or_many")]
+    pub to: Vec<String>,
+    /// The subject.
+    pub subject: String,
+    /// The HTML body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub html: Option<String>,
+    /// The plain-text body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Values for inline variables.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variables: Option<BTreeMap<String, String>>,
+}
+
+impl SimulateEmailRequest {
+    /// An email to simulate. Set the body with `.text()` or `.html()`.
+    pub fn new(
+        from: impl Into<String>,
+        to: impl IntoRecipients,
+        subject: impl Into<String>,
+        event: SandboxEventType,
+    ) -> Self {
+        Self {
+            event,
+            from: from.into(),
+            to: to.into_recipients(),
+            subject: subject.into(),
+            html: None,
+            text: None,
+            variables: None,
+        }
+    }
+
+    /// Sets one variable.
+    #[must_use]
+    pub fn variable(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.variables.get_or_insert_with(BTreeMap::new).insert(key.into(), value.into());
+        self
+    }
+}
+
+setters!(SimulateEmailRequest { html: String, text: String, variables: BTreeMap<String, String> });
+
+/// A rendered preview and unsigned webhook fixture, without delivery.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SandboxEmail {
+    /// Temporary email id.
+    pub id: String,
+    /// The rendered subject and bodies.
+    pub preview: SandboxPreview,
+    /// The simulated event.
+    pub event: SandboxEvent,
+}
+
+/// Rendered sandbox content.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SandboxPreview {
+    /// The subject.
+    pub subject: String,
+    /// The HTML body.
+    pub html: Option<String>,
+    /// The plain-text body.
+    pub text: Option<String>,
+}
+
+/// A simulated, unsigned webhook event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SandboxEvent {
+    /// The simulated event type.
+    pub r#type: SandboxEventType,
+    /// ISO 8601.
+    pub created_at: String,
+    /// The event payload.
+    pub data: Metadata,
+}

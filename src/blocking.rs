@@ -139,6 +139,8 @@ blocking_resources! {
         iterate(params: ListEmailsParams) -> Email;
         /// Send one email; idempotent. `POST /emails`
         fn send(email: &SendEmailRequest) -> SendEmailResponse;
+        /// Preview an email without sending. `POST /sandbox/emails`
+        fn simulate(params: &SimulateEmailRequest) -> SandboxEmail;
         /// Send 1 to 100 emails, without attachments or scheduling; idempotent. `POST /emails/batch`
         fn batch(emails: &[BatchEmailRequest]) -> SendBatchResponse;
         /// One page of sent emails. `GET /emails`
@@ -149,6 +151,16 @@ blocking_resources! {
         fn update(id: &str, params: &UpdateEmailRequest) -> Email;
         /// `POST /emails/{id}/cancel`
         fn cancel(id: &str) -> Email;
+    }
+
+    /// Received emails.
+    ReceivedEmails => received_emails {
+        sub attachments -> ReceivedEmailAttachments;
+        iterate(params: ListReceivedEmailsParams) -> ReceivedEmail;
+        /// One page of received emails. `GET /received-emails`
+        fn list(params: &ListReceivedEmailsParams) -> List<ReceivedEmail>;
+        /// `GET /received-emails/{id}`
+        fn get(id: &str) -> ReceivedEmailDetail;
     }
 
     /// Sending domains.
@@ -334,6 +346,12 @@ macro_rules! blocking_sub_resources {
 }
 
 blocking_sub_resources! {
+    /// The attachments of a received email.
+    ReceivedEmailAttachments {
+        /// Raw file bytes. `GET /received-emails/{id}/attachments/{attachment_id}`
+        fn download(id: &str, attachment_id: &str) -> Vec<u8>;
+    }
+
     /// A contact's topic subscriptions.
     ContactTopics {
         /// `GET /contacts/{id}/topics`

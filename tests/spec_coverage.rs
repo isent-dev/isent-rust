@@ -52,6 +52,11 @@ fn schemas() -> BTreeMap<&'static str, RoundTrip> {
         "EmailList" => List<Email>,
         "EmailTag" => Tag,
         "EventAccepted" => EventAccepted,
+        "ReceivedEmail" => ReceivedEmail,
+        "ReceivedEmailAttachment" => ReceivedEmailAttachment,
+        "ReceivedEmailDetail" => ReceivedEmailDetail,
+        "ReceivedEmailList" => List<ReceivedEmail>,
+        "SandboxEmail" => SandboxEmail,
         "Segment" => Segment,
         "SegmentContactRemoved" => SegmentContactRemoved,
         "SegmentContactsAdded" => SegmentContactsAdded,
@@ -96,6 +101,7 @@ fn schemas() -> BTreeMap<&'static str, RoundTrip> {
 fn bodies() -> BTreeMap<&'static str, RoundTrip> {
     registry! {
         "emails.send" => SendEmailRequest,
+        "emails.simulate" => SimulateEmailRequest,
         "emails.batch" => Vec<BatchEmailRequest>,
         "emails.update" => UpdateEmailRequest,
         "domains.create" => CreateDomainRequest,
@@ -126,6 +132,7 @@ fn bodies() -> BTreeMap<&'static str, RoundTrip> {
 fn queries() -> BTreeMap<&'static str, RoundTrip> {
     registry! {
         "emails.list" => ListEmailsParams,
+        "receivedEmails.list" => ListReceivedEmailsParams,
         "contacts.list" => ListContactsParams,
         "broadcasts.list" => ListBroadcastsParams,
         "suppressions.list" => ListSuppressionsParams,
@@ -194,6 +201,12 @@ fn schema_problems(spec: &Value) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, schema) in spec["components"]["schemas"].as_object().unwrap() {
         match name.as_str() {
+            "AttachmentDownload" => {
+                // The wire body is a byte sequence, outside the JSON round-trip checks.
+                if schema["type"] != "string" || schema["format"] != "binary" {
+                    problems.push("AttachmentDownload must describe raw bytes".into());
+                }
+            }
             "ApiError" => {
                 for value in schema["properties"]["name"]["enum"].as_array().unwrap() {
                     if matches!(ErrorName::from(value.as_str().unwrap()), ErrorName::Unknown(_)) {

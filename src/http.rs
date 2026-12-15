@@ -217,11 +217,31 @@ fn non_blank(value: Option<&str>) -> Option<&str> {
     value.filter(|v| !v.trim().is_empty())
 }
 
+fn decode_json<T: DeserializeOwned>(body: &[u8]) -> Result<T, String> {
+    let text: &[u8] = if body.iter().all(u8::is_ascii_whitespace) { b"null" } else { body };
+    let value = serde_json::from_slice(text).map_err(|_| "The API answered with a body that is not JSON.")?;
+    serde_json::from_value(value).map_err(|e| format!("The API answered with JSON this SDK cannot read: {e}"))
+}
+
 impl Client {
     pub(crate) async fn execute<T: DeserializeOwned>(
         &self,
         spec: Spec,
         options: &RequestOptions,
+    ) -> Result<Response<T>> {
+        self.execute_with(spec, options, "application/json", decode_json).await
+    }
+
+    pub(crate) async fn download(&self, spec: Spec, options: &RequestOptions) -> Result<Response<Vec<u8>>> {
+        self.execute_with(spec, options, "application/octet-stream", |body| Ok(body.to_vec())).await
+    }
+
+    async fn execute_with<T>(
+        &self,
+        spec: Spec,
+        options: &RequestOptions,
+        accept: &'static str,
+        decode: fn(&[u8]) -> Result<T, String>,
     ) -> Result<Response<T>> {
         let inner = &self.inner;
         let extra = header_map(&options.headers)?;
@@ -241,7 +261,7 @@ impl Client {
         };
 
         let mut headers = HeaderMap::new();
-        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+        headers.insert(ACCEPT, HeaderValue::from_static(accept));
         headers.insert(USER_AGENT, HeaderValue::from_static(concat!("isent-rust/", env!("CARGO_PKG_VERSION"))));
         for (name, value) in inner.headers.iter().chain(extra.iter()) {
             if name == IDEMPOTENCY_KEY {
@@ -281,7 +301,7 @@ impl Client {
                 request = request.body(body.clone());
             }
             let can_retry = retryable && attempt < max_retries;
-            let wait = match self.attempt::<T>(request, &url, timeout).await {
+            let wait = match self.attempt(request, &url, timeout, decode).await {
                 Outcome::Done(result) => return result,
                 Outcome::Failed(error) => {
                     if !can_retry {
@@ -301,11 +321,12 @@ impl Client {
         }
     }
 
-    async fn attempt<T: DeserializeOwned>(
+    async fn attempt<T>(
         &self,
         request: reqwest::RequestBuilder,
         expected_url: &reqwest::Url,
         timeout: Duration,
+        decode: fn(&[u8]) -> Result<T, String>,
     ) -> Outcome<T> {
         let failure = |e: reqwest::Error| {
             if e.is_timeout() {
@@ -341,24 +362,14 @@ impl Client {
             let transient = status == 429 || (status >= 500 && status != 501);
             return if transient { Outcome::Transient(error, retry_after) } else { Outcome::Done(Err(error)) };
         }
-        let text: &[u8] = if body.iter().all(u8::is_ascii_whitespace) { b"null" } else { &body };
-        let unknown = |message: String, headers: HeaderMap| Error::Unknown {
-            message,
-            status_code: Some(status),
-            request_id: request_id_of(&headers),
-            headers: Some(Box::new(headers)),
-        };
-        let value: serde_json::Value = match serde_json::from_slice(text) {
-            Ok(value) => value,
-            Err(_) => {
-                return Outcome::Done(Err(unknown("The API answered with a body that is not JSON.".into(), headers)));
-            }
-        };
-        match serde_json::from_value::<T>(value) {
+        match decode(&body) {
             Ok(data) => Outcome::Done(Ok(Response::new(data, status, headers))),
-            Err(e) => {
-                Outcome::Done(Err(unknown(format!("The API answered with JSON this SDK cannot read: {e}"), headers)))
-            }
+            Err(message) => Outcome::Done(Err(Error::Unknown {
+                message,
+                status_code: Some(status),
+                request_id: request_id_of(&headers),
+                headers: Some(Box::new(headers)),
+            })),
         }
     }
 }

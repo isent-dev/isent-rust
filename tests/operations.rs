@@ -53,6 +53,12 @@ fn cases() -> BTreeMap<&'static str, Case> {
     case!(cases, "emails.update", "PATCH" "/emails/em_1", |c| async move { c.emails().update("em_1", &UpdateEmailRequest::new("in 1 hour")).await }, body = json!({"scheduled_at": "in 1 hour"}));
     case!(cases, "emails.cancel", "POST" "/emails/em_1/cancel", |c| async move { c.emails().cancel("em_1").await });
 
+    case!(cases, "emails.simulate", "POST" "/sandbox/emails", |c| async move { c.emails().simulate(&SimulateEmailRequest::new("sender@example.com", "me@example.com", "Hi", SandboxEventType::EmailReceived).text("Message")).await }, body = json!({"from": "sender@example.com", "to": ["me@example.com"], "subject": "Hi", "event": "email.received", "text": "Message"}));
+
+    case!(cases, "receivedEmails.list", "GET" "/received-emails", |c| async move { c.received_emails().list(&ListReceivedEmailsParams::default().recipient("a+b@example.com").domain_id("dom_1").query("a & b").limit(4).after("em_0")).await }, query = "recipient=a%2Bb%40example.com&domain_id=dom_1&query=a+%26+b&limit=4&after=em_0");
+    case!(cases, "receivedEmails.get", "GET" "/received-emails/em_1", |c| async move { c.received_emails().get("em_1").await });
+    case!(cases, "receivedEmails.attachments.download", "GET" "/received-emails/em_1/attachments/att_1", |c| async move { c.received_emails().attachments().download("em_1", "att_1").await });
+
     case!(cases, "domains.list", "GET" "/domains", |c| async move { c.domains().list().await });
     case!(cases, "domains.create", "POST" "/domains", |c| async move { c.domains().create(&CreateDomainRequest::new("mail.acme.com").open_tracking(true).tls(Tls::Opportunistic)).await }, body = json!({"name": "mail.acme.com", "open_tracking": true, "tls": "opportunistic"}));
     case!(cases, "domains.get", "GET" "/domains/dom_1", |c| async move { c.domains().get("dom_1").await });
@@ -130,7 +136,7 @@ async fn every_operation_in_the_spec_is_called_as_the_spec_says() {
         }
     }
     let covered: BTreeSet<String> = cases.keys().map(|k| k.to_string()).collect();
-    assert_eq!(in_spec.len(), 60);
+    assert_eq!(in_spec.len(), 64);
     assert_eq!(covered, in_spec, "operations in the spec and in this SDK differ");
 
     for (id, case) in &cases {
@@ -154,7 +160,9 @@ async fn every_operation_in_the_spec_is_called_as_the_spec_says() {
             }
         }
         assert_eq!(request.header("authorization"), Some("Bearer is_test_unit"), "{id}");
-        assert_eq!(request.header("accept"), Some("application/json"), "{id}");
+        let accept =
+            if *id == "receivedEmails.attachments.download" { "application/octet-stream" } else { "application/json" };
+        assert_eq!(request.header("accept"), Some(accept), "{id}");
         assert_eq!(request.header("user-agent"), Some(concat!("isent-rust/", env!("CARGO_PKG_VERSION"))), "{id}");
         let idempotent = matches!(*id, "emails.send" | "emails.batch" | "events.send");
         assert_eq!(request.header("idempotency-key").is_some(), idempotent, "{id}: idempotency-key");
@@ -183,8 +191,14 @@ fn the_blocking_client_calls_every_resource() {
     client.webhooks().rotate_secret("wh_1").unwrap();
     client.webhooks().test("wh_1", &TestWebhookRequest::new()).unwrap();
     client.suppressions().delete("zoe@example.com").unwrap();
+    let simulation = SimulateEmailRequest::new("a@acme.com", "b@example.com", "Hi", SandboxEventType::EmailBounced);
+    client.emails().simulate(&simulation.text("Hi")).unwrap();
+    client.received_emails().list(&ListReceivedEmailsParams::default()).unwrap();
+    client.received_emails().get("em_1").unwrap();
+    let bytes = client.received_emails().attachments().download("em_1", "att_1").unwrap();
+    assert_eq!(bytes.as_slice(), &[0, 255]);
     let paths: Vec<String> = stub.requests().iter().map(|r| format!("{} {}", r.method, r.path())).collect();
-    assert_eq!(paths.len(), 16);
+    assert_eq!(paths.len(), 20);
     assert_eq!(paths[0], "POST /emails");
     assert_eq!(paths[15], "DELETE /suppressions/zoe@example.com");
     let sent = &stub.requests()[0];
