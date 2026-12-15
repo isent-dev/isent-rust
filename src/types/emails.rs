@@ -380,6 +380,9 @@ pub struct EmailAttachment {
     /// The MIME type.
     #[serde(rename = "contentType")]
     pub content_type: String,
+    /// Inline Content-ID, when supplied on send.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_id: Option<String>,
     /// Size in bytes.
     #[serde(deserialize_with = "crate::de::int")]
     pub size: i64,
