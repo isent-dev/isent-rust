@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/isent-dev/isent-rust/compare/v1.0.0...v1.0.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **events:** Expose partial automation acceptance ([4945a33](https://github.com/isent-dev/isent-rust/commit/4945a3350b79e506ab64829d2be2e7f51446893b))
+
 ## [1.0.0](https://github.com/isent-dev/isent-rust/compare/v0.1.0...v1.0.0) (2026-12-11)
 
 
