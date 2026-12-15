@@ -242,6 +242,20 @@ async fn response_headers_are_reachable() {
     assert!(sent.rate_limit().is_none());
 }
 
+#[tokio::test]
+async fn partial_event_acceptance_preserves_started_runs() {
+    let stub = Stub::start();
+    let run = json!({"object": "automation_run", "id": "run_1", "automation_id": "au_1", "status": "running"});
+    stub.reply(Reply::json(
+        202,
+        json!({"object": "event", "event": "order.paid", "contact_id": "con_1", "runs": [run], "limit_reached": true}),
+    ));
+    let event = stub.client().events().send(&SendEventRequest::new("order.paid").contact_id("con_1")).await.unwrap();
+    assert_eq!(event.limit_reached, Some(true));
+    assert_eq!(event.runs[0].id, "run_1");
+    assert_eq!(stub.requests().len(), 1);
+}
+
 // ---------- idempotency ----------
 
 #[tokio::test]

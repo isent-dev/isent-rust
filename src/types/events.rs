@@ -40,6 +40,9 @@ pub struct EventAccepted {
     pub contact_id: String,
     /// The automation runs it started.
     pub runs: Vec<AutomationRun>,
+    /// True when the monthly allowance blocked additional matching runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_reached: Option<bool>,
 }
 
 /// `events().send()`: name the contact by `contact_id` or `email`.

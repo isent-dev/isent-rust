@@ -9,7 +9,8 @@ resource! {
 }
 
 impl Events {
-    /// Start every active automation this event triggers (202). Idempotent: an `Idempotency-Key` is sent for you.
+    /// Start matching automations. A partial 202 sets `limit_reached`. If the allowance blocks every
+    /// matching run the API returns 429 `monthly_quota_exceeded`. An `Idempotency-Key` is sent for you.
     /// `POST /events`
     pub async fn send(&self, event: &SendEventRequest) -> Result<Response<EventAccepted>> {
         self.call(Spec::post("/events").json(event)?.idempotent()).await
