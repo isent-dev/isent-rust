@@ -7,7 +7,8 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 
 use crate::error::{Error, Result};
 use crate::resources::{
-    ApiKeys, Broadcasts, Contacts, Domains, Emails, Events, Segments, Suppressions, Templates, Topics, Webhooks,
+    ApiKeys, Broadcasts, Contacts, Domains, Emails, Events, ReceivedEmails, Segments, Suppressions, Templates, Topics,
+    Webhooks,
 };
 
 /// `https://api.isent.dev/v1`
@@ -93,6 +94,11 @@ impl Client {
     /// Send emails, one or a batch, and read them back. `/emails`
     pub fn emails(&self) -> Emails {
         Emails::new(self.clone())
+    }
+
+    /// Received emails and their attachments. `/received-emails`
+    pub fn received_emails(&self) -> ReceivedEmails {
+        ReceivedEmails::new(self.clone())
     }
 
     /// Sending domains and their DNS records. `/domains`

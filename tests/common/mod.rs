@@ -48,7 +48,7 @@ impl Recorded {
 pub struct Reply {
     pub status: u16,
     pub headers: Vec<(String, String)>,
-    pub body: String,
+    pub body: Vec<u8>,
     pub delay: Duration,
     /// Sends no content-length: the body ends when the connection closes.
     pub unsized_body: bool,
@@ -59,14 +59,18 @@ impl Reply {
         Self {
             status,
             headers: vec![("content-type".into(), "application/json".into())],
-            body: body.to_string(),
+            body: body.to_string().into_bytes(),
             delay: Duration::ZERO,
             unsized_body: false,
         }
     }
 
     pub fn raw(status: u16, body: &str) -> Self {
-        Self { status, headers: vec![], body: body.into(), delay: Duration::ZERO, unsized_body: false }
+        Self { status, headers: vec![], body: body.as_bytes().to_vec(), delay: Duration::ZERO, unsized_body: false }
+    }
+
+    pub fn binary(status: u16, body: &[u8]) -> Self {
+        Self { body: body.to_vec(), ..Self::raw(status, "") }.header("content-type", "application/octet-stream")
     }
 
     pub fn error(status: u16, name: &str) -> Self {
@@ -197,9 +201,9 @@ fn serve(
         out.push_str(&format!("{k}: {v}\r\n"));
     }
     out.push_str("\r\n");
-    out.push_str(&reply.body);
     let mut stream = stream;
     let _ = stream.write_all(out.as_bytes());
+    let _ = stream.write_all(&reply.body);
     let _ = stream.flush();
 }
 
@@ -326,21 +330,22 @@ pub fn path_matches(template: &str, path: &str) -> bool {
 }
 
 /// A sample 2xx answer for the operation, as the spec describes it.
-pub fn sample_response(spec: &Value, op: &Value) -> (u16, Value) {
+pub fn sample_response(spec: &Value, op: &Value) -> Reply {
     let responses = op["responses"].as_object().unwrap();
     let (status, response) = responses.iter().find(|(s, _)| s.starts_with('2')).unwrap();
+    let status = status.parse().unwrap();
+    if response["content"].get("application/octet-stream").is_some() {
+        return Reply::binary(status, &[0, 255]);
+    }
     let schema = &response["content"]["application/json"]["schema"];
-    (status.parse().unwrap(), sample(spec, schema))
+    Reply::json(status, sample(spec, schema))
 }
 
 /// A stub that answers every operation of the spec with a sample of its response.
 pub fn spec_stub() -> Stub {
     let spec = Arc::new(spec());
     Stub::with_handler(move |req| match find_operation(&spec, &req.method, req.path()) {
-        Some((_, op)) => {
-            let (status, body) = sample_response(&spec, op);
-            Reply::json(status, body)
-        }
+        Some((_, op)) => sample_response(&spec, op),
         None => Reply::error(404, "not_found"),
     })
 }

@@ -4,8 +4,8 @@ use crate::http::{Spec, seg};
 use crate::pagination::{Paginator, paginate};
 use crate::response::Response;
 use crate::types::{
-    BatchEmailRequest, Email, EmailDetail, List, ListEmailsParams, SendBatchResponse, SendEmailRequest,
-    SendEmailResponse, UpdateEmailRequest,
+    BatchEmailRequest, Email, EmailDetail, List, ListEmailsParams, SandboxEmail, SendBatchResponse, SendEmailRequest,
+    SendEmailResponse, SimulateEmailRequest, UpdateEmailRequest,
 };
 
 resource! {
@@ -28,6 +28,12 @@ impl Emails {
             Spec::post("/emails").json(email)?
         };
         self.call(spec.idempotent()).await
+    }
+
+    /// Preview an email and simulate one webhook event without sending. Requires an unrestricted test-mode key.
+    /// `POST /sandbox/emails`
+    pub async fn simulate(&self, params: &SimulateEmailRequest) -> Result<Response<SandboxEmail>> {
+        self.call(Spec::post("/sandbox/emails").json(params)?).await
     }
 
     /// Send 1 to 100 emails in one request, validated together. A batch takes no attachments and no scheduling

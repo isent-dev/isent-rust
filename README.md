@@ -54,7 +54,8 @@ let email = SendEmailRequest {
 };
 ```
 
-Every resource of the API hangs off the client: `emails()`, `domains()`, `api_keys()`, `contacts()` (and
+Client resources include `emails()`, `received_emails()` (and `received_emails().attachments()`),
+`domains()`, `api_keys()`, `contacts()` (and
 `contacts().topics()`), `segments()` (and `segments().contacts()`), `topics()`, `broadcasts()`, `templates()`,
 `events()`, `webhooks()` (and `webhooks().deliveries()`) and `suppressions()`. Methods are named after the API's
 operations: `create`, `get`, `list`, `update`, `delete`, `send`, `verify`, `publish`, `rotate_secret`, ...
@@ -197,8 +198,47 @@ while let Some(contact) = contacts.try_next().await? {
 ```
 
 `Paginator` also has an inherent `next().await`, so it works without `futures`. `iterate` exists on
-`emails()`, `contacts()`, `broadcasts()`, `suppressions()` and `webhooks().deliveries()`; it follows
+`emails()`, `received_emails()`, `contacts()`, `broadcasts()`, `suppressions()` and `webhooks().deliveries()`. It follows
 `after=<last id>` while `has_more` and stops at the first error.
+
+## Received emails
+
+Use `recipient` for the exact envelope recipient, `domain_id` for a receiving domain, or `query` to search
+the sender, subject and plain-text body. Fetch the message by id for parsed content, headers and attachment metadata.
+
+```rust
+use isent::ListReceivedEmailsParams;
+
+let inbox = client.received_emails();
+let page = inbox.list(&ListReceivedEmailsParams::default().recipient("support@example.com")).await?;
+if let Some(item) = page.data.first() {
+    let message = inbox.get(&item.id).await?;
+    for file in message.attachments.iter().filter(|file| file.available) {
+        if let Some(id) = &file.id {
+            let bytes = inbox.attachments().download(&message.id, id).await?.into_data();
+            println!("{} bytes", bytes.len());
+        }
+    }
+}
+```
+
+Downloads return the original bytes in memory as a `Vec<u8>`. Treat filenames and content as untrusted.
+A file can expire between fetching the metadata and downloading it.
+
+## Sandbox
+
+Use a test-mode key without domain restrictions to render a preview and an unsigned webhook sample.
+Simulation does not send or store the email.
+
+```rust
+use isent::{SandboxEventType, SimulateEmailRequest};
+
+let email = SimulateEmailRequest::new(
+    "sender@example.com", "recipient@example.com", "Welcome", SandboxEventType::EmailDelivered,
+).text("Hello!");
+let sample = client.emails().simulate(&email).await?;
+println!("{} {}", sample.preview.subject, sample.event.r#type);
+```
 
 ## Attachments
 
