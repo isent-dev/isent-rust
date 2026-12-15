@@ -63,12 +63,16 @@ pub struct Attachment {
     filename: String,
     content: Content,
     content_type: Option<String>,
+    content_id: Option<String>,
     url_derived_filename: bool,
 }
 
 impl PartialEq for Attachment {
     fn eq(&self, other: &Self) -> bool {
-        self.filename == other.filename && self.content == other.content && self.content_type == other.content_type
+        self.filename == other.filename
+            && self.content == other.content
+            && self.content_type == other.content_type
+            && self.content_id == other.content_id
     }
 }
 
@@ -87,6 +91,7 @@ impl std::fmt::Debug for Attachment {
             }
         }
         out.field("content_type", &self.content_type);
+        out.field("content_id", &self.content_id);
         out.finish()
     }
 }
@@ -97,6 +102,8 @@ struct Wire<'a> {
     content: std::borrow::Cow<'a, str>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     content_type: Option<std::borrow::Cow<'a, str>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    content_id: Option<std::borrow::Cow<'a, str>>,
 }
 
 /// Format a URL as origin-only (omitting userinfo, path, query string and fragment) so URL credentials never enter errors.
@@ -122,6 +129,7 @@ impl Serialize for Attachment {
                 filename: self.filename.as_str().into(),
                 content: content.as_str().into(),
                 content_type: self.content_type.as_deref().map(Into::into),
+                content_id: self.content_id.as_deref().map(Into::into),
             }
             .serialize(serializer),
             Content::Url(url) => Err(serde::ser::Error::custom(format!(
@@ -139,6 +147,7 @@ impl<'de> Deserialize<'de> for Attachment {
             filename: wire.filename.into_owned(),
             content: Content::Base64(wire.content.into_owned()),
             content_type: wire.content_type.map(|c| c.into_owned()),
+            content_id: wire.content_id.map(|c| c.into_owned()),
             url_derived_filename: false,
         })
     }
@@ -155,6 +164,7 @@ impl Attachment {
             filename: filename.into(),
             content: Content::Base64(base64_content.into()),
             content_type: None,
+            content_id: None,
             url_derived_filename: false,
         }
     }
@@ -233,7 +243,7 @@ impl Attachment {
             })
             .unwrap_or_default();
         let url_derived_filename = !filename.is_empty();
-        Self { filename, content: Content::Url(url), content_type: None, url_derived_filename }
+        Self { filename, content: Content::Url(url), content_type: None, content_id: None, url_derived_filename }
     }
 
     /// Sets the filename.
@@ -251,6 +261,14 @@ impl Attachment {
         self
     }
 
+    /// Sets a unique inline Content-ID for this email, such as `logo` or `logo@example.com`.
+    /// Use 1 to 78 characters without angle brackets or the `cid:` prefix. Reference it in HTML as `cid:logo`.
+    #[must_use]
+    pub fn with_content_id(mut self, content_id: impl Into<String>) -> Self {
+        self.content_id = Some(content_id.into());
+        self
+    }
+
     /// The filename.
     pub fn filename(&self) -> &str {
         &self.filename
@@ -259,6 +277,11 @@ impl Attachment {
     /// The MIME type, when set.
     pub fn content_type(&self) -> Option<&str> {
         self.content_type.as_deref()
+    }
+
+    /// The bare inline Content-ID, when set.
+    pub fn content_id(&self) -> Option<&str> {
+        self.content_id.as_deref()
     }
 
     /// The base64 content; `None` for a URL attachment not downloaded yet.

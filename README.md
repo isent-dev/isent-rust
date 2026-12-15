@@ -256,6 +256,17 @@ let email = SendEmailRequest::new("Acme <billing@mail.acme.com>", "amira@example
     ]);
 ```
 
+For an inline image, set a unique Content-ID per email. Use 1–78 characters, optionally ending in `@domain`.
+Pass the bare ID without angle brackets or `cid:`. Use the prefix in the HTML reference.
+
+```rust
+let logo = Attachment::from_path("logo.png")?.with_content_type("image/png").with_content_id("logo");
+let email = SendEmailRequest::new("hello@mail.acme.com", "amira@example.com", "Welcome")
+    .html(r#"<img src="cid:logo" alt="Acme">"#)
+    .attachments([logo]);
+client.emails().send(&email).await?;
+```
+
 Content is sent base64-encoded. A URL attachment is downloaded when the email is sent, with the call's timeout and
 without your API key, using a dedicated credential-free downloader (never your API `http_client`); its filename comes
 from the URL unless you set one with `with_filename`. The download follows up to 10 redirects one hop at a time to http

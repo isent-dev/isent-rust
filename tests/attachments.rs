@@ -5,7 +5,7 @@ mod common;
 use std::time::Duration;
 
 use common::{Reply, Stub};
-use isent::{Attachment, Error, RequestOptions, SendEmailRequest};
+use isent::{Attachment, EmailAttachment, Error, RequestOptions, SendEmailRequest};
 use serde_json::json;
 
 fn ok_id() -> Reply {
@@ -41,6 +41,48 @@ async fn bytes_files_readers_and_streams_are_sent_as_base64() {
         ])
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn inline_content_ids_survive_serialization_and_url_resolution() {
+    let files = Stub::with_handler(|_| Reply::raw(200, "abc").header("content-type", "image/png"));
+    let plain = Attachment::from_bytes("logo.png", b"abc").with_content_type("image/png");
+    let inline = plain.clone().with_content_id("logo");
+    assert_eq!(plain.content_id(), None);
+    assert_ne!(plain, inline);
+    let restored: Attachment = serde_json::from_value(serde_json::to_value(&inline).unwrap()).unwrap();
+    assert_eq!(restored.content_id(), Some("logo"));
+    assert_eq!(restored, inline);
+
+    let banner = Attachment::from_url(format!("{}/banner.png", files.url)).with_content_id("banner@example.com");
+    let email = SendEmailRequest::new("a@acme.com", "b@example.com", "Images")
+        .html(r#"<img src="cid:logo"><img src="cid:banner@example.com">"#)
+        .attachments([inline, banner, Attachment::new("note.txt", "YWJj")]);
+    let api = Stub::start();
+    api.reply(ok_id());
+    api.client().emails().send(&email).await.unwrap();
+    assert_eq!(
+        api.last().json()["attachments"],
+        json!([
+            {"filename":"logo.png","content":"YWJj","content_type":"image/png","content_id":"logo"},
+            {"filename":"banner.png","content":"YWJj","content_type":"image/png","content_id":"banner@example.com"},
+            {"filename":"note.txt","content":"YWJj"}
+        ])
+    );
+}
+
+#[test]
+fn sent_attachment_metadata_preserves_content_type_and_optional_content_id() {
+    let legacy = json!({"filename":"note.txt","contentType":"text/plain","size":3});
+    let plain: EmailAttachment = serde_json::from_value(legacy.clone()).unwrap();
+    assert_eq!(plain.content_id, None);
+    assert_eq!(serde_json::to_value(plain).unwrap(), legacy);
+
+    let data = json!({"filename":"logo.png","contentType":"image/png","content_id":"logo","size":3});
+    let inline: EmailAttachment = serde_json::from_value(data.clone()).unwrap();
+    assert_eq!(inline.content_type, "image/png");
+    assert_eq!(inline.content_id.as_deref(), Some("logo"));
+    assert_eq!(serde_json::to_value(inline).unwrap(), data);
 }
 
 #[tokio::test]
